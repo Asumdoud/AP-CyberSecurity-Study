@@ -4,7 +4,7 @@ export const upgrades = [
   { id: "speed", name: "Thrusters", detail: "Move 18% faster", icon: "➤" },
   { id: "damage", name: "Power shot", detail: "+1 weapon damage", icon: "✦" },
   { id: "fireRate", name: "Rapid fire", detail: "Shoot 15% faster", icon: "≋" },
-  { id: "dash", name: "Dash drive", detail: "Unlock or improve your dash", icon: "⚡" },
+  { id: "dash", name: "Dash drive", detail: "Unlock the dash ability", icon: "⚡" },
   { id: "repair", name: "Hull repair", detail: "Restore 30 hull", icon: "+" }
 ];
 
@@ -24,5 +24,14 @@ export function applyUpgrade(ship, id) {
 }
 
 export function waveComposition(wave) {
-  return { asteroids: 3 + wave, enemies: wave > TOTAL_WAVES / 2 ? Math.ceil((wave - TOTAL_WAVES / 2) / 2) : 0 };
+  return { asteroids: 5 + wave * 2, enemies: wave > TOTAL_WAVES / 2 ? wave - TOTAL_WAVES / 2 + 1 : 0 };
+}
+
+export function asteroidStats(wave, size) {
+  return { radius: 20 + size * 24 + wave * 0.6, hp: 3 + Math.floor(size * 5) + Math.floor(wave / 2) };
+}
+
+export function rotateToward(current, target, maxStep) {
+  const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + Math.max(-maxStep, Math.min(maxStep, difference));
 }

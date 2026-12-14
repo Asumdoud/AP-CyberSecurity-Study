@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { questions, questionForWave } from "../questions.js";
-import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition } from "../rules.js";
+import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, rotateToward } from "../rules.js";
 
 test("questions cover units 1–3 with valid answers and explanations", () => {
   assert.deepEqual([...new Set(questions.map(q => q.unit))].sort(), [1, 2, 3]);
@@ -28,6 +28,23 @@ test("hostile ships appear only after the halfway wave", () => {
     assert.ok(composition.asteroids > 0);
     assert.equal(composition.enemies > 0, wave > TOTAL_WAVES / 2);
   }
+});
+
+test("waves have more targets and larger asteroids take more hits", () => {
+  assert.ok(waveComposition(1).asteroids > 4);
+  assert.ok(waveComposition(6).enemies > 1);
+  assert.ok(waveComposition(10).enemies > waveComposition(6).enemies);
+  const small = asteroidStats(1, 0);
+  const large = asteroidStats(1, 0.99);
+  assert.ok(large.radius > small.radius);
+  assert.ok(large.hp > small.hp);
+  assert.ok(asteroidStats(10, 0.5).hp > asteroidStats(1, 0.5).hp);
+});
+
+test("rotation takes small steps along the shortest path", () => {
+  assert.equal(rotateToward(0, 1, 0.1), 0.1);
+  assert.ok(Math.abs(rotateToward(0, 0.05, 0.1) - 0.05) < 1e-10);
+  assert.ok(rotateToward(Math.PI - 0.1, -Math.PI + 0.1, 0.05) > Math.PI - 0.1);
 });
 
 test("all upgrades affect the ship and respect limits", () => {

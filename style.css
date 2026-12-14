@@ -28,7 +28,7 @@ h1 em { font-style: normal; color: #9af4c9; }
 .stats { display: flex; gap: 28px; }
 .stats strong { color: #edf9f4; margin-left: 5px; font-weight: 500; }
 .stage { position: relative; border-top: 1px solid #26344a; border-bottom: 1px solid #26344a; background: #080e20; }
-canvas { width: 100%; aspect-ratio: 900 / 560; display: block; }
+canvas { width: 100%; aspect-ratio: 900 / 560; display: block; touch-action: none; }
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: #080e20df; overflow-y: auto; }
 .overlay[hidden] { display: none; }
 .panel { width: min(610px, 100%); margin: auto; padding: 30px; background: #111c2c; border: 1px solid #3c5161; box-shadow: 0 20px 60px #0008; }

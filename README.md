@@ -4,7 +4,7 @@ A static, single-player asteroid game with original AP Cybersecurity practice qu
 
 Answer a question before each of ten waves. Every answer earns one upgrade, and a correct answer earns a second. Clear asteroids to advance; hostile ships begin firing after wave 5. Your hull carries over between waves, so choose repairs when needed. The game ends when your hull reaches zero or you clear wave 10.
 
-Move with WASD or the arrow keys. Your ship fires automatically at the nearest target. Select the dash upgrade to unlock a dash, then move and hold Shift to use it; additional dash upgrades reduce its cooldown. Touch devices have on-screen movement and dash controls.
+Move with WASD or the arrow keys. Aim with the mouse and hold the left button to fire; the ship turns smoothly toward the pointer. Select Dash drive to unlock the dash, then move and hold Shift to use it. After unlocking it, select Upgrade dash to reduce its cooldown. On touch devices, use the on-screen movement and dash controls and touch and hold the game field to aim and fire.
 
 ## Run locally
 
