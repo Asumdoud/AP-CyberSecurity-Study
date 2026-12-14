@@ -6,11 +6,11 @@ export function upgradesForCorrectAnswers(correct) {
 }
 
 export const upgrades = [
-  { id: "speed", name: "Thrusters", detail: "Move 18% faster", icon: "➤" },
-  { id: "damage", name: "Power shot", detail: "+1 weapon damage", icon: "✦" },
-  { id: "fireRate", name: "Rapid fire", detail: "Shoot 15% faster", icon: "≋" },
-  { id: "dash", name: "Dash drive", detail: "Unlock the dash ability", icon: "⚡" },
-  { id: "repair", name: "Hull repair", detail: "Restore 30 hull", icon: "+" }
+  { id: "speed", name: "Thrusters", detail: "Move 18% faster" },
+  { id: "damage", name: "Power shot", detail: "+1 weapon damage" },
+  { id: "fireRate", name: "Rapid fire", detail: "Shoot 15% faster" },
+  { id: "dash", name: "Dash drive", detail: "Unlock the dash ability" },
+  { id: "repair", name: "Hull repair", detail: "Restore 30 hull" }
 ];
 
 export function newShip() {

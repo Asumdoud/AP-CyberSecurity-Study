@@ -29,6 +29,25 @@ function button(text, className, action) {
   return node;
 }
 
+function upgradeIcon(id) {
+  const icons = {
+    speed: [["path", { d: "M5 19 19 5m-8 0h8v8" }]],
+    damage: [["circle", { cx: "12", cy: "12", r: "8" }], ["path", { d: "M12 8v8m-4-4h8" }]],
+    fireRate: [["path", { d: "M4 7h16M4 12h12M4 17h8" }]],
+    dash: [["path", { d: "m13 2-3 8h7l-6 12 1-9H6l7-11Z" }]],
+    repair: [["path", { d: "M12 5v14m-7-7h14" }]]
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attributes] of icons[id]) {
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+    svg.append(shape);
+  }
+  return svg;
+}
+
 function updateHud() {
   waveLabel.textContent = `${String(wave).padStart(2, "0")} / ${TOTAL_WAVES}`;
   healthLabel.textContent = Math.max(0, Math.ceil(ship.health));
@@ -67,10 +86,10 @@ function reset() {
 
 function showQuestion() {
   phase = "question";
-  status.textContent = "KNOWLEDGE CHECK";
+  status.textContent = "Knowledge check";
   if (!questionDeck.length) questionDeck = shuffledQuestions();
   const question = questionDeck.pop();
-  showPanel("KNOWLEDGE CHECK", question.prompt, `Question ${questionIndex + 1} of ${QUESTIONS_PER_WAVE}. Get two correct for one upgrade, or all three for two.`);
+  showPanel("Knowledge check", question.prompt, `Question ${questionIndex + 1} of ${QUESTIONS_PER_WAVE}. Get two correct for one upgrade, or all three for two.`);
   const choices = element("div", "choices", "");
   question.choices.forEach((choice, index) => {
     choices.append(button(`${String.fromCharCode(65 + index)}. ${choice}`, "choice", () => {
@@ -85,9 +104,9 @@ function showQuestion() {
         if (i === question.answer) item.classList.add("correct");
         else if (i === index) item.classList.add("incorrect");
       });
-      const feedback = element("p", "feedback", `${isCorrect ? "Correct!" : "Not quite."} ${question.explanation}`);
+      const feedback = element("p", "feedback", `${isCorrect ? "Correct." : "Incorrect."} ${question.explanation}`);
       const lastQuestion = questionIndex === QUESTIONS_PER_WAVE - 1;
-      const nextLabel = !lastQuestion ? "NEXT QUESTION" : picks ? `CONTINUE · ${picks} UPGRADE${picks === 1 ? "" : "S"}` : "START WAVE · NO UPGRADES";
+      const nextLabel = !lastQuestion ? "Next question" : picks ? `Continue · ${picks} upgrade${picks === 1 ? "" : "s"}` : "Start wave · no upgrades";
       choices.after(feedback, button(nextLabel, "primary", () => {
         if (lastQuestion) {
           if (picks) showUpgrades();
@@ -102,8 +121,8 @@ function showQuestion() {
 
 function showUpgrades() {
   phase = "upgrade";
-  status.textContent = "SHIP UPGRADES";
-  showPanel("LOADOUT  /  UPGRADE YOUR SHIP", "Power up for launch.", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Two correct answers earn one upgrade; three earn two.`);
+  status.textContent = "Ship upgrades";
+  showPanel("Loadout · Ship upgrades", "Choose an upgrade", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Two correct answers earn one upgrade; three earn two.`);
   const grid = element("div", "upgrades", "");
   upgrades.forEach(upgrade => {
     const dashUnlocked = upgrade.id === "dash" && ship.dashLevel > 0;
@@ -118,7 +137,9 @@ function showUpgrades() {
     item.disabled = dashMaxed;
     const name = dashUnlocked ? "Upgrade dash" : upgrade.name;
     const detail = dashMaxed ? "Dash fully upgraded" : dashUnlocked ? "Reduce dash cooldown" : upgrade.detail;
-    item.append(element("span", "upgrade-icon", upgrade.icon), element("strong", "", name), element("small", "", detail));
+    const icon = element("span", "upgrade-icon", "");
+    icon.append(upgradeIcon(upgrade.id));
+    item.append(icon, element("strong", "", name), element("small", "", detail));
     grid.append(item);
   });
   panel.append(grid);
@@ -153,7 +174,7 @@ function startWave() {
   for (let i = 0; i < composition.enemies; i++) {
     objects.push({ ...edgePosition(), type: "enemy", radius: 17, hp: 3 + Math.floor(wave / 3), cooldown: 1.5 + Math.random() });
   }
-  status.textContent = "WAVE IN PROGRESS";
+  status.textContent = "Wave in progress";
   overlay.hidden = true;
   phase = "playing";
   lastTime = 0;
@@ -161,9 +182,9 @@ function startWave() {
 
 function finish(won) {
   phase = "finished";
-  status.textContent = won ? "MISSION COMPLETE" : "SHIP LOST";
-  showPanel(won ? "MISSION COMPLETE  /  WELL DONE" : "MISSION ENDED  /  TRY AGAIN", won ? "Orbit secured." : "One more mission?", `You answered ${correct} of ${answered} questions correctly${won ? " and cleared all 10 waves" : ` and reached wave ${wave}`}.`);
-  panel.append(button("PLAY AGAIN  ↗", "primary", reset));
+  status.textContent = won ? "Mission complete" : "Ship lost";
+  showPanel(won ? "Mission complete" : "Mission ended", won ? "Orbit secured" : "Ship lost", `You answered ${correct} of ${answered} questions correctly${won ? " and cleared all 10 waves" : ` and reached wave ${wave}`}.`);
+  panel.append(button("Play again", "primary", reset));
   const review = element("section", "review", "");
   review.append(element("h3", "", "Answer review"), element("p", "review-intro", "Review each question, its unit and topic, and your answer."));
   for (const { question, selected } of answerHistory) {
