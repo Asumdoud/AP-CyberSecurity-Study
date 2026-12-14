@@ -29,7 +29,7 @@ h1 em { font-style: normal; color: #9af4c9; }
 .stats strong { color: #edf9f4; margin-left: 5px; font-weight: 500; }
 .stage { position: relative; border-top: 1px solid #26344a; border-bottom: 1px solid #26344a; background: #080e20; }
 canvas { width: 100%; aspect-ratio: 900 / 560; display: block; touch-action: none; }
-.overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: #080e20df; overflow-y: auto; }
+.overlay { position: absolute; inset: 0; display: flex; padding: 20px; background: #080e20df; overflow-y: auto; }
 .overlay[hidden] { display: none; }
 .panel { width: min(610px, 100%); margin: auto; padding: 30px; background: #111c2c; border: 1px solid #3c5161; box-shadow: 0 20px 60px #0008; }
 .panel .eyebrow { margin-bottom: 13px; }
@@ -42,6 +42,12 @@ canvas { width: 100%; aspect-ratio: 900 / 560; display: block; touch-action: non
 .choice.correct { border-color: #84edb9; color: #aaffd6; opacity: 1; }
 .choice.incorrect { border-color: #ed8792; color: #ffb4bc; opacity: 1; }
 .feedback { color: #c7d9d4; font-size: 13px; line-height: 1.5; }
+.review { margin-top: 24px; }
+.review h3 { margin: 0; font-size: 18px; }
+.review-intro, .review-item p { color: #9aabba; font-size: 13px; line-height: 1.5; }
+.review-item { border-top: 1px solid #344559; padding: 12px 0; font-size: 13px; line-height: 1.5; }
+.review-item summary { cursor: pointer; color: #dce8e7; }
+.review-item p { margin: 8px 0 0; }
 .primary { background: #a0f4ca; border: 0; color: #0a1c19; font-family: "DM Mono", monospace; font-size: 11px; font-weight: 500; letter-spacing: .08em; padding: 14px 18px; }
 .primary:hover { background: #d4ffea; }
 .upgrades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

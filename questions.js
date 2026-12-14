@@ -14,6 +14,11 @@ export const questions = [
   { unit: 3, topic: "Network detection", prompt: "A network monitor reports repeated failed connection attempts from one source. What should an analyst do first?", choices: ["Immediately delete all logs from that source", "Investigate the event and relevant logs", "Assume the source is authorized because attempts failed", "Shut down every server without investigating"], answer: 1, explanation: "Reviewing relevant evidence helps determine whether the activity is malicious and what response is needed." }
 ];
 
-export function questionForWave(wave, offset = 0) {
-  return questions[(wave - 1 + offset * 3) % questions.length];
+export function shuffledQuestions(random = Math.random) {
+  const deck = [...questions];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
 }
