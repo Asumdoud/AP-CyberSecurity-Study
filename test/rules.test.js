@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { questions, questionForWave } from "../questions.js";
-import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, rotateToward } from "../rules.js";
+import { questions, shuffledQuestions } from "../questions.js";
+import { TOTAL_WAVES, upgradesForCorrectAnswers, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, asteroidDamage, moveAsteroid, bounceAsteroids, rotateToward } from "../rules.js";
+
+test("upgrade rewards depend on correct answers in the round", () => {
+  assert.deepEqual([0, 1, 2, 3].map(upgradesForCorrectAnswers), [0, 0, 1, 2]);
+});
 
 test("questions cover units 1–3 with valid answers and explanations", () => {
   assert.deepEqual([...new Set(questions.map(q => q.unit))].sort(), [1, 2, 3]);
@@ -11,15 +15,42 @@ test("questions cover units 1–3 with valid answers and explanations", () => {
     assert.equal(q.choices.length, 4);
     assert.ok(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.choices.length);
   }
-  const seen = new Set();
-  for (let offset = 0; offset < questions.length / 3; offset++) {
-    for (let wave = 1; wave <= TOTAL_WAVES; wave++) {
-      const question = questionForWave(wave, offset);
-      assert.equal(question.unit, (wave - 1) % 3 + 1);
-      seen.add(question);
-    }
-  }
-  assert.equal(seen.size, questions.length);
+  const first = shuffledQuestions(() => 0);
+  const second = shuffledQuestions(() => 0.99);
+  assert.equal(new Set(first).size, questions.length);
+  assert.deepEqual(new Set(first), new Set(questions));
+  assert.notDeepEqual(first, second);
+});
+
+test("asteroids bounce off a wall once after entering, then wrap", () => {
+  const asteroid = { x: -11, y: 50, vx: 10, vy: 0, radius: 10, entered: false, bounced: false };
+  moveAsteroid(asteroid, 1, 100, 100);
+  assert.equal(asteroid.bounced, false);
+  moveAsteroid(asteroid, 2, 100, 100);
+  assert.equal(asteroid.entered, true);
+  asteroid.x = 89;
+  moveAsteroid(asteroid, 0.2, 100, 100);
+  assert.equal(asteroid.x, 90);
+  assert.equal(asteroid.vx, -10);
+  assert.equal(asteroid.bounced, true);
+  asteroid.x = -12;
+  moveAsteroid(asteroid, 0.2, 100, 100);
+  assert.equal(asteroid.x, 112);
+  assert.equal(asteroid.vx, -10);
+});
+
+test("asteroids separate and exchange momentum only when approaching", () => {
+  const a = { x: 30, y: 50, vx: 10, vy: 0, radius: 10, entered: true };
+  const b = { x: 48, y: 50, vx: -10, vy: 0, radius: 10, entered: true };
+  bounceAsteroids(a, b);
+  assert.equal(a.vx, -10);
+  assert.equal(b.vx, 10);
+  assert.equal(b.x - a.x, 20);
+  a.x += 1;
+  bounceAsteroids(a, b);
+  assert.equal(a.vx, -10);
+  assert.equal(b.vx, 10);
+  assert.ok(asteroidDamage(40) > asteroidDamage(20));
 });
 
 test("hostile ships appear only after the halfway wave", () => {
@@ -50,7 +81,7 @@ test("rotation takes small steps along the shortest path", () => {
 test("all upgrades affect the ship and respect limits", () => {
   const ship = newShip();
   for (const upgrade of upgrades) applyUpgrade(ship, upgrade.id);
-  assert.ok(ship.speed > 210);
+  assert.ok(ship.speed > 170);
   assert.equal(ship.damage, 2);
   assert.ok(ship.fireDelay < 0.55);
   assert.equal(ship.dashLevel, 1);

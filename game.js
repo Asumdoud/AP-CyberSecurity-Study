@@ -1,5 +1,5 @@
-import { questions, questionForWave } from "./questions.js";
-import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, rotateToward } from "./rules.js";
+import { shuffledQuestions } from "./questions.js";
+import { TOTAL_WAVES, QUESTIONS_PER_WAVE, upgradesForCorrectAnswers, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, asteroidDamage, moveAsteroid, bounceAsteroids, rotateToward } from "./rules.js";
 
 const canvas = document.querySelector("#game");
 const ctx = canvas.getContext("2d");
@@ -14,7 +14,7 @@ const pointer = { x: canvas.width / 2, y: 0, firing: false, queued: false, id: n
 const width = canvas.width;
 const height = canvas.height;
 const stars = Array.from({ length: 85 }, () => ({ x: Math.random() * width, y: Math.random() * height, r: Math.random() * 1.4 }));
-let ship, wave, correct, answered, phase, objects, shots, enemyShots, fireTimer, dashTimer, dashTime, invulnerable, angle, lastTime, picks, questionOffset;
+let ship, wave, correct, answered, phase, objects, shots, enemyShots, fireTimer, dashTimer, dashTime, invulnerable, angle, lastTime, picks, questionDeck, questionIndex, roundCorrect, answerHistory;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -41,6 +41,7 @@ function showPanel(label, title, description) {
   pointer.queued = false;
   pointer.id = null;
   overlay.hidden = false;
+  overlay.scrollTop = 0;
   panel.replaceChildren();
   panel.append(element("p", "eyebrow", label), element("h2", "", title), element("p", "panel-copy", description));
 }
@@ -50,7 +51,11 @@ function reset() {
   wave = 1;
   correct = 0;
   answered = 0;
-  questionOffset = Math.floor(Math.random() * (questions.length / 3));
+  questionDeck = shuffledQuestions();
+  questionIndex = 0;
+  roundCorrect = 0;
+  answerHistory = [];
+  picks = 0;
   phase = "question";
   objects = [];
   shots = [];
@@ -63,15 +68,17 @@ function reset() {
 function showQuestion() {
   phase = "question";
   status.textContent = "KNOWLEDGE CHECK";
-  const question = questionForWave(wave, questionOffset);
-  showPanel(`UNIT 0${question.unit}  /  ${question.topic.toUpperCase()}`, question.prompt, "Choose the best answer to prepare for the next wave.");
+  if (!questionDeck.length) questionDeck = shuffledQuestions();
+  const question = questionDeck.pop();
+  showPanel("KNOWLEDGE CHECK", question.prompt, `Question ${questionIndex + 1} of ${QUESTIONS_PER_WAVE}. Get two correct for one upgrade, or all three for two.`);
   const choices = element("div", "choices", "");
   question.choices.forEach((choice, index) => {
     choices.append(button(`${String.fromCharCode(65 + index)}. ${choice}`, "choice", () => {
       const isCorrect = index === question.answer;
+      answerHistory.push({ question, selected: index });
       answered++;
-      if (isCorrect) correct++;
-      picks = isCorrect ? 2 : 1;
+      if (isCorrect) { correct++; roundCorrect++; }
+      picks = upgradesForCorrectAnswers(roundCorrect);
       updateHud();
       choices.querySelectorAll("button").forEach((item, i) => {
         item.disabled = true;
@@ -79,7 +86,15 @@ function showQuestion() {
         else if (i === index) item.classList.add("incorrect");
       });
       const feedback = element("p", "feedback", `${isCorrect ? "Correct!" : "Not quite."} ${question.explanation}`);
-      choices.after(feedback, button(`CONTINUE · ${picks} UPGRADE${picks === 1 ? "" : "S"}`, "primary", showUpgrades));
+      const lastQuestion = questionIndex === QUESTIONS_PER_WAVE - 1;
+      const nextLabel = !lastQuestion ? "NEXT QUESTION" : picks ? `CONTINUE · ${picks} UPGRADE${picks === 1 ? "" : "S"}` : "START WAVE · NO UPGRADES";
+      choices.after(feedback, button(nextLabel, "primary", () => {
+        if (lastQuestion) {
+          if (picks) showUpgrades();
+          else startWave();
+        }
+        else { questionIndex++; showQuestion(); }
+      }));
     }));
   });
   panel.append(choices);
@@ -88,7 +103,7 @@ function showQuestion() {
 function showUpgrades() {
   phase = "upgrade";
   status.textContent = "SHIP UPGRADES";
-  showPanel("LOADOUT  /  UPGRADE YOUR SHIP", "Power up for launch.", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Correct answers earn an extra upgrade.`);
+  showPanel("LOADOUT  /  UPGRADE YOUR SHIP", "Power up for launch.", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Two correct answers earn one upgrade; three earn two.`);
   const grid = element("div", "upgrades", "");
   upgrades.forEach(upgrade => {
     const dashUnlocked = upgrade.id === "dash" && ship.dashLevel > 0;
@@ -133,7 +148,7 @@ function startWave() {
     const stats = asteroidStats(wave, Math.random());
     const position = edgePosition(stats.radius);
     const direction = Math.atan2(height / 2 - position.y, width / 2 - position.x) + (Math.random() - 0.5);
-    objects.push({ ...position, ...stats, type: "asteroid", vx: Math.cos(direction) * (38 + wave * 4), vy: Math.sin(direction) * (38 + wave * 4) });
+    objects.push({ ...position, ...stats, maxHp: stats.hp, type: "asteroid", entered: false, bounced: false, vx: Math.cos(direction) * (45 + wave * 4), vy: Math.sin(direction) * (45 + wave * 4) });
   }
   for (let i = 0; i < composition.enemies; i++) {
     objects.push({ ...edgePosition(), type: "enemy", radius: 17, hp: 3 + Math.floor(wave / 3), cooldown: 1.5 + Math.random() });
@@ -149,6 +164,20 @@ function finish(won) {
   status.textContent = won ? "MISSION COMPLETE" : "SHIP LOST";
   showPanel(won ? "MISSION COMPLETE  /  WELL DONE" : "MISSION ENDED  /  TRY AGAIN", won ? "Orbit secured." : "One more mission?", `You answered ${correct} of ${answered} questions correctly${won ? " and cleared all 10 waves" : ` and reached wave ${wave}`}.`);
   panel.append(button("PLAY AGAIN  ↗", "primary", reset));
+  const review = element("section", "review", "");
+  review.append(element("h3", "", "Answer review"), element("p", "review-intro", "Review each question, its unit and topic, and your answer."));
+  for (const { question, selected } of answerHistory) {
+    const item = element("details", "review-item", "");
+    const result = selected === question.answer ? "Correct" : "Incorrect";
+    item.append(
+      element("summary", "", `${result} · Unit ${question.unit} · ${question.topic}: ${question.prompt}`),
+      element("p", "", `Your answer: ${question.choices[selected]}`),
+      element("p", "", `Correct answer: ${question.choices[question.answer]}`),
+      element("p", "", question.explanation)
+    );
+    review.append(item);
+  }
+  panel.append(review);
 }
 
 function distance(a, b) {
@@ -191,18 +220,16 @@ function update(dt) {
         object.cooldown = 2;
       }
     } else {
-      object.x += object.vx * dt;
-      object.y += object.vy * dt;
-      const margin = object.radius + 2;
-      if (object.x < -margin) object.x = width + margin;
-      else if (object.x > width + margin) object.x = -margin;
-      if (object.y < -margin) object.y = height + margin;
-      else if (object.y > height + margin) object.y = -margin;
+      moveAsteroid(object, dt, width, height);
     }
     if (!invulnerable && distance(ship, object) < object.radius + 11) {
-      ship.health -= 15;
+      ship.health -= object.type === "asteroid" ? asteroidDamage(object.radius) : 15;
       invulnerable = 1;
     }
+  }
+  const asteroids = objects.filter(object => object.type === "asteroid");
+  for (let i = 0; i < asteroids.length; i++) {
+    for (let j = i + 1; j < asteroids.length; j++) bounceAsteroids(asteroids[i], asteroids[j]);
   }
   for (const shot of [...shots, ...enemyShots]) {
     shot.x += shot.vx * dt;
@@ -227,7 +254,7 @@ function update(dt) {
   if (ship.health <= 0) finish(false);
   else if (!objects.length) {
     if (wave === TOTAL_WAVES) finish(true);
-    else { wave++; updateHud(); showQuestion(); }
+    else { wave++; questionIndex = 0; roundCorrect = 0; picks = 0; updateHud(); showQuestion(); }
   }
 }
 
@@ -252,7 +279,20 @@ function draw() {
       if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
       else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (object.type === "asteroid" && object.hp < object.maxHp) {
+      const r = object.radius;
+      ctx.strokeStyle = "#b3c1d6";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.6, -r * 0.4); ctx.lineTo(-r * 0.2, -r * 0.1); ctx.lineTo(-r * 0.35, r * 0.15); ctx.lineTo(r * 0.1, r * 0.35);
+      if (object.hp <= object.maxHp / 2) {
+        ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.15, -r * 0.25); ctx.lineTo(r * 0.5, -r * 0.1);
+        ctx.moveTo(-r * 0.35, r * 0.15); ctx.lineTo(-r * 0.5, r * 0.5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   for (const shot of [...shots, ...enemyShots]) {
     ctx.fillStyle = enemyShots.includes(shot) ? "#ff8295" : "#aaffd6";
