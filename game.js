@@ -1,5 +1,5 @@
 import { questions, questionForWave } from "./questions.js";
-import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition } from "./rules.js";
+import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition, asteroidStats, rotateToward } from "./rules.js";
 
 const canvas = document.querySelector("#game");
 const ctx = canvas.getContext("2d");
@@ -10,6 +10,7 @@ const waveLabel = document.querySelector("#wave");
 const healthLabel = document.querySelector("#health");
 const accuracyLabel = document.querySelector("#accuracy");
 const keys = new Set();
+const pointer = { x: canvas.width / 2, y: 0, firing: false, queued: false, id: null };
 const width = canvas.width;
 const height = canvas.height;
 const stars = Array.from({ length: 85 }, () => ({ x: Math.random() * width, y: Math.random() * height, r: Math.random() * 1.4 }));
@@ -36,6 +37,9 @@ function updateHud() {
 
 function showPanel(label, title, description) {
   keys.clear();
+  pointer.firing = false;
+  pointer.queued = false;
+  pointer.id = null;
   overlay.hidden = false;
   panel.replaceChildren();
   panel.append(element("p", "eyebrow", label), element("h2", "", title), element("p", "panel-copy", description));
@@ -63,7 +67,7 @@ function showQuestion() {
   showPanel(`UNIT 0${question.unit}  /  ${question.topic.toUpperCase()}`, question.prompt, "Choose the best answer to prepare for the next wave.");
   const choices = element("div", "choices", "");
   question.choices.forEach((choice, index) => {
-    choices.append(button(`${String.fromCharCode(65 + index)}  ${choice}`, "choice", () => {
+    choices.append(button(`${String.fromCharCode(65 + index)}. ${choice}`, "choice", () => {
       const isCorrect = index === question.answer;
       answered++;
       if (isCorrect) correct++;
@@ -87,6 +91,8 @@ function showUpgrades() {
   showPanel("LOADOUT  /  UPGRADE YOUR SHIP", "Power up for launch.", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Correct answers earn an extra upgrade.`);
   const grid = element("div", "upgrades", "");
   upgrades.forEach(upgrade => {
+    const dashUnlocked = upgrade.id === "dash" && ship.dashLevel > 0;
+    const dashMaxed = dashUnlocked && ship.dashLevel === 5;
     const item = button("", "upgrade", () => {
       applyUpgrade(ship, upgrade.id);
       updateHud();
@@ -94,18 +100,22 @@ function showUpgrades() {
       if (picks) showUpgrades();
       else startWave();
     });
-    item.append(element("span", "upgrade-icon", upgrade.icon), element("strong", "", upgrade.name), element("small", "", upgrade.detail));
+    item.disabled = dashMaxed;
+    const name = dashUnlocked ? "Upgrade dash" : upgrade.name;
+    const detail = dashMaxed ? "Dash fully upgraded" : dashUnlocked ? "Reduce dash cooldown" : upgrade.detail;
+    item.append(element("span", "upgrade-icon", upgrade.icon), element("strong", "", name), element("small", "", detail));
     grid.append(item);
   });
   panel.append(grid);
 }
 
-function edgePosition() {
+function edgePosition(radius = 17) {
+  const margin = radius + 1;
   const side = Math.floor(Math.random() * 4);
-  if (side === 0) return { x: Math.random() * width, y: -25 };
-  if (side === 1) return { x: width + 25, y: Math.random() * height };
-  if (side === 2) return { x: Math.random() * width, y: height + 25 };
-  return { x: -25, y: Math.random() * height };
+  if (side === 0) return { x: Math.random() * width, y: -margin };
+  if (side === 1) return { x: width + margin, y: Math.random() * height };
+  if (side === 2) return { x: Math.random() * width, y: height + margin };
+  return { x: -margin, y: Math.random() * height };
 }
 
 function startWave() {
@@ -120,9 +130,10 @@ function startWave() {
   dashTime = 0;
   invulnerable = 1.5;
   for (let i = 0; i < composition.asteroids; i++) {
-    const position = edgePosition();
+    const stats = asteroidStats(wave, Math.random());
+    const position = edgePosition(stats.radius);
     const direction = Math.atan2(height / 2 - position.y, width / 2 - position.x) + (Math.random() - 0.5);
-    objects.push({ ...position, type: "asteroid", radius: 19 + Math.random() * 10, hp: 2 + Math.floor(wave / 4), vx: Math.cos(direction) * (38 + wave * 4), vy: Math.sin(direction) * (38 + wave * 4) });
+    objects.push({ ...position, ...stats, type: "asteroid", vx: Math.cos(direction) * (38 + wave * 4), vy: Math.sin(direction) * (38 + wave * 4) });
   }
   for (let i = 0; i < composition.enemies; i++) {
     objects.push({ ...edgePosition(), type: "enemy", radius: 17, hp: 3 + Math.floor(wave / 3), cooldown: 1.5 + Math.random() });
@@ -160,14 +171,14 @@ function update(dt) {
   ship.x = Math.max(12, Math.min(width - 12, ship.x + dx * ship.speed * (dashTime ? 3 : 1) * dt));
   ship.y = Math.max(12, Math.min(height - 12, ship.y + dy * ship.speed * (dashTime ? 3 : 1) * dt));
   fireTimer -= dt;
-  if (objects.length) {
-    const target = objects.reduce((nearest, item) => distance(ship, item) < distance(ship, nearest) ? item : nearest);
-    angle = Math.atan2(target.y - ship.y, target.x - ship.x);
-    if (fireTimer <= 0) {
-      shots.push({ x: ship.x, y: ship.y, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, damage: ship.damage });
-      fireTimer = ship.fireDelay;
-    }
+  const aimX = pointer.x - ship.x;
+  const aimY = pointer.y - ship.y;
+  if (aimX || aimY) angle = rotateToward(angle, Math.atan2(aimY, aimX), 8 * dt);
+  if ((pointer.firing || pointer.queued) && fireTimer <= 0) {
+    shots.push({ x: ship.x, y: ship.y, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, damage: ship.damage });
+    fireTimer = ship.fireDelay;
   }
+  pointer.queued = false;
   for (const object of objects) {
     if (object.type === "enemy") {
       const direction = Math.atan2(ship.y - object.y, ship.x - object.x);
@@ -182,10 +193,11 @@ function update(dt) {
     } else {
       object.x += object.vx * dt;
       object.y += object.vy * dt;
-      if (object.x < -35) object.x = width + 34;
-      if (object.x > width + 35) object.x = -34;
-      if (object.y < -35) object.y = height + 34;
-      if (object.y > height + 35) object.y = -34;
+      const margin = object.radius + 2;
+      if (object.x < -margin) object.x = width + margin;
+      else if (object.x > width + margin) object.x = -margin;
+      if (object.y < -margin) object.y = height + margin;
+      else if (object.y > height + margin) object.y = -margin;
     }
     if (!invulnerable && distance(ship, object) < object.radius + 11) {
       ship.health -= 15;
@@ -267,7 +279,30 @@ window.addEventListener("keydown", event => {
   keys.add(key);
 });
 window.addEventListener("keyup", event => keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key));
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", () => { keys.clear(); pointer.firing = false; pointer.queued = false; pointer.id = null; });
+function aimAt(event) {
+  const bounds = canvas.getBoundingClientRect();
+  pointer.x = (event.clientX - bounds.left) * width / bounds.width;
+  pointer.y = (event.clientY - bounds.top) * height / bounds.height;
+}
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerType === "mouse" || event.pointerId === pointer.id) aimAt(event);
+});
+canvas.addEventListener("pointerdown", event => {
+  if (phase !== "playing" || pointer.id !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
+  event.preventDefault();
+  aimAt(event);
+  pointer.firing = true;
+  pointer.queued = true;
+  pointer.id = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+});
+function stopFiring(event) {
+  if (event.pointerId === pointer.id) { pointer.firing = false; pointer.id = null; }
+}
+canvas.addEventListener("pointerup", stopFiring);
+canvas.addEventListener("pointercancel", stopFiring);
+canvas.addEventListener("lostpointercapture", stopFiring);
 document.querySelectorAll("[data-key]").forEach(control => {
   const key = control.dataset.key;
   control.addEventListener("pointerdown", event => { event.preventDefault(); control.setPointerCapture(event.pointerId); keys.add(key); });
