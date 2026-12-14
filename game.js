@@ -1,0 +1,280 @@
+import { questions, questionForWave } from "./questions.js";
+import { TOTAL_WAVES, upgrades, newShip, applyUpgrade, waveComposition } from "./rules.js";
+
+const canvas = document.querySelector("#game");
+const ctx = canvas.getContext("2d");
+const overlay = document.querySelector("#overlay");
+const panel = document.querySelector("#panel");
+const status = document.querySelector("#status");
+const waveLabel = document.querySelector("#wave");
+const healthLabel = document.querySelector("#health");
+const accuracyLabel = document.querySelector("#accuracy");
+const keys = new Set();
+const width = canvas.width;
+const height = canvas.height;
+const stars = Array.from({ length: 85 }, () => ({ x: Math.random() * width, y: Math.random() * height, r: Math.random() * 1.4 }));
+let ship, wave, correct, answered, phase, objects, shots, enemyShots, fireTimer, dashTimer, dashTime, invulnerable, angle, lastTime, picks, questionOffset;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function button(text, className, action) {
+  const node = element("button", className, text);
+  node.addEventListener("click", action);
+  return node;
+}
+
+function updateHud() {
+  waveLabel.textContent = `${String(wave).padStart(2, "0")} / ${TOTAL_WAVES}`;
+  healthLabel.textContent = Math.max(0, Math.ceil(ship.health));
+  accuracyLabel.textContent = answered ? `${Math.round(correct / answered * 100)}%` : "—";
+}
+
+function showPanel(label, title, description) {
+  keys.clear();
+  overlay.hidden = false;
+  panel.replaceChildren();
+  panel.append(element("p", "eyebrow", label), element("h2", "", title), element("p", "panel-copy", description));
+}
+
+function reset() {
+  ship = { ...newShip(), x: width / 2, y: height / 2 };
+  wave = 1;
+  correct = 0;
+  answered = 0;
+  questionOffset = Math.floor(Math.random() * (questions.length / 3));
+  phase = "question";
+  objects = [];
+  shots = [];
+  enemyShots = [];
+  angle = -Math.PI / 2;
+  updateHud();
+  showQuestion();
+}
+
+function showQuestion() {
+  phase = "question";
+  status.textContent = "KNOWLEDGE CHECK";
+  const question = questionForWave(wave, questionOffset);
+  showPanel(`UNIT 0${question.unit}  /  ${question.topic.toUpperCase()}`, question.prompt, "Choose the best answer to prepare for the next wave.");
+  const choices = element("div", "choices", "");
+  question.choices.forEach((choice, index) => {
+    choices.append(button(`${String.fromCharCode(65 + index)}  ${choice}`, "choice", () => {
+      const isCorrect = index === question.answer;
+      answered++;
+      if (isCorrect) correct++;
+      picks = isCorrect ? 2 : 1;
+      updateHud();
+      choices.querySelectorAll("button").forEach((item, i) => {
+        item.disabled = true;
+        if (i === question.answer) item.classList.add("correct");
+        else if (i === index) item.classList.add("incorrect");
+      });
+      const feedback = element("p", "feedback", `${isCorrect ? "Correct!" : "Not quite."} ${question.explanation}`);
+      choices.after(feedback, button(`CONTINUE · ${picks} UPGRADE${picks === 1 ? "" : "S"}`, "primary", showUpgrades));
+    }));
+  });
+  panel.append(choices);
+}
+
+function showUpgrades() {
+  phase = "upgrade";
+  status.textContent = "SHIP UPGRADES";
+  showPanel("LOADOUT  /  UPGRADE YOUR SHIP", "Power up for launch.", `${picks} upgrade ${picks === 1 ? "selection" : "selections"} remaining. Correct answers earn an extra upgrade.`);
+  const grid = element("div", "upgrades", "");
+  upgrades.forEach(upgrade => {
+    const item = button("", "upgrade", () => {
+      applyUpgrade(ship, upgrade.id);
+      updateHud();
+      picks--;
+      if (picks) showUpgrades();
+      else startWave();
+    });
+    item.append(element("span", "upgrade-icon", upgrade.icon), element("strong", "", upgrade.name), element("small", "", upgrade.detail));
+    grid.append(item);
+  });
+  panel.append(grid);
+}
+
+function edgePosition() {
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) return { x: Math.random() * width, y: -25 };
+  if (side === 1) return { x: width + 25, y: Math.random() * height };
+  if (side === 2) return { x: Math.random() * width, y: height + 25 };
+  return { x: -25, y: Math.random() * height };
+}
+
+function startWave() {
+  const composition = waveComposition(wave);
+  objects = [];
+  shots = [];
+  enemyShots = [];
+  ship.x = width / 2;
+  ship.y = height / 2;
+  fireTimer = 0;
+  dashTimer = 0;
+  dashTime = 0;
+  invulnerable = 1.5;
+  for (let i = 0; i < composition.asteroids; i++) {
+    const position = edgePosition();
+    const direction = Math.atan2(height / 2 - position.y, width / 2 - position.x) + (Math.random() - 0.5);
+    objects.push({ ...position, type: "asteroid", radius: 19 + Math.random() * 10, hp: 2 + Math.floor(wave / 4), vx: Math.cos(direction) * (38 + wave * 4), vy: Math.sin(direction) * (38 + wave * 4) });
+  }
+  for (let i = 0; i < composition.enemies; i++) {
+    objects.push({ ...edgePosition(), type: "enemy", radius: 17, hp: 3 + Math.floor(wave / 3), cooldown: 1.5 + Math.random() });
+  }
+  status.textContent = "WAVE IN PROGRESS";
+  overlay.hidden = true;
+  phase = "playing";
+  lastTime = 0;
+}
+
+function finish(won) {
+  phase = "finished";
+  status.textContent = won ? "MISSION COMPLETE" : "SHIP LOST";
+  showPanel(won ? "MISSION COMPLETE  /  WELL DONE" : "MISSION ENDED  /  TRY AGAIN", won ? "Orbit secured." : "One more mission?", `You answered ${correct} of ${answered} questions correctly${won ? " and cleared all 10 waves" : ` and reached wave ${wave}`}.`);
+  panel.append(button("PLAY AGAIN  ↗", "primary", reset));
+}
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function update(dt) {
+  let dx = Number(keys.has("ArrowRight") || keys.has("d")) - Number(keys.has("ArrowLeft") || keys.has("a"));
+  let dy = Number(keys.has("ArrowDown") || keys.has("s")) - Number(keys.has("ArrowUp") || keys.has("w"));
+  const length = Math.hypot(dx, dy);
+  if (length) { dx /= length; dy /= length; }
+  dashTimer = Math.max(0, dashTimer - dt);
+  dashTime = Math.max(0, dashTime - dt);
+  invulnerable = Math.max(0, invulnerable - dt);
+  if (keys.has("Shift") && ship.dashLevel && !dashTimer && length) {
+    dashTime = 0.18;
+    dashTimer = Math.max(1.2, 4 - ship.dashLevel * 0.5);
+    invulnerable = 0.25;
+  }
+  ship.x = Math.max(12, Math.min(width - 12, ship.x + dx * ship.speed * (dashTime ? 3 : 1) * dt));
+  ship.y = Math.max(12, Math.min(height - 12, ship.y + dy * ship.speed * (dashTime ? 3 : 1) * dt));
+  fireTimer -= dt;
+  if (objects.length) {
+    const target = objects.reduce((nearest, item) => distance(ship, item) < distance(ship, nearest) ? item : nearest);
+    angle = Math.atan2(target.y - ship.y, target.x - ship.x);
+    if (fireTimer <= 0) {
+      shots.push({ x: ship.x, y: ship.y, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, damage: ship.damage });
+      fireTimer = ship.fireDelay;
+    }
+  }
+  for (const object of objects) {
+    if (object.type === "enemy") {
+      const direction = Math.atan2(ship.y - object.y, ship.x - object.x);
+      const speed = distance(ship, object) > 180 ? 65 : 0;
+      object.x += Math.cos(direction) * speed * dt;
+      object.y += Math.sin(direction) * speed * dt;
+      object.cooldown -= dt;
+      if (object.cooldown <= 0) {
+        enemyShots.push({ x: object.x, y: object.y, vx: Math.cos(direction) * 185, vy: Math.sin(direction) * 185 });
+        object.cooldown = 2;
+      }
+    } else {
+      object.x += object.vx * dt;
+      object.y += object.vy * dt;
+      if (object.x < -35) object.x = width + 34;
+      if (object.x > width + 35) object.x = -34;
+      if (object.y < -35) object.y = height + 34;
+      if (object.y > height + 35) object.y = -34;
+    }
+    if (!invulnerable && distance(ship, object) < object.radius + 11) {
+      ship.health -= 15;
+      invulnerable = 1;
+    }
+  }
+  for (const shot of [...shots, ...enemyShots]) {
+    shot.x += shot.vx * dt;
+    shot.y += shot.vy * dt;
+    if (shot.x < -40 || shot.x > width + 40 || shot.y < -40 || shot.y > height + 40) shot.dead = true;
+  }
+  for (const shot of shots) {
+    const hit = objects.find(object => object.hp > 0 && distance(shot, object) < object.radius);
+    if (hit && !shot.dead) { hit.hp -= shot.damage; shot.dead = true; }
+  }
+  for (const shot of enemyShots) {
+    if (!shot.dead && !invulnerable && distance(shot, ship) < 14) {
+      shot.dead = true;
+      ship.health -= 10;
+      invulnerable = 0.7;
+    }
+  }
+  objects = objects.filter(object => object.hp > 0);
+  shots = shots.filter(shot => !shot.dead);
+  enemyShots = enemyShots.filter(shot => !shot.dead);
+  updateHud();
+  if (ship.health <= 0) finish(false);
+  else if (!objects.length) {
+    if (wave === TOTAL_WAVES) finish(true);
+    else { wave++; updateHud(); showQuestion(); }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#080e20";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#53617e";
+  for (const star of stars) { ctx.globalAlpha = 0.5; ctx.fillRect(star.x, star.y, star.r, star.r); }
+  ctx.globalAlpha = 1;
+  for (const object of objects) {
+    ctx.save();
+    ctx.translate(object.x, object.y);
+    ctx.strokeStyle = object.type === "enemy" ? "#ff7d91" : "#8998b4";
+    ctx.lineWidth = 2;
+    ctx.fillStyle = object.type === "enemy" ? "#49283c" : "#273248";
+    ctx.beginPath();
+    const sides = object.type === "enemy" ? 4 : 7;
+    for (let i = 0; i < sides; i++) {
+      const a = i * Math.PI * 2 / sides;
+      const r = object.radius * (object.type === "asteroid" && i % 2 ? 0.8 : 1);
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  for (const shot of [...shots, ...enemyShots]) {
+    ctx.fillStyle = enemyShots.includes(shot) ? "#ff8295" : "#aaffd6";
+    ctx.beginPath(); ctx.arc(shot.x, shot.y, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (ship && (phase !== "playing" || !invulnerable || Math.floor(invulnerable * 10) % 2)) {
+    ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(angle);
+    ctx.fillStyle = "#b8ffe0"; ctx.strokeStyle = "#4fe6ae"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-11, -10); ctx.lineTo(-7, 0); ctx.lineTo(-11, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+}
+
+function frame(time) {
+  const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
+  lastTime = time;
+  if (phase === "playing") update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener("keydown", event => {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (phase === "playing" && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
+  keys.add(key);
+});
+window.addEventListener("keyup", event => keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key));
+window.addEventListener("blur", () => keys.clear());
+document.querySelectorAll("[data-key]").forEach(control => {
+  const key = control.dataset.key;
+  control.addEventListener("pointerdown", event => { event.preventDefault(); control.setPointerCapture(event.pointerId); keys.add(key); });
+  control.addEventListener("pointerup", () => keys.delete(key));
+  control.addEventListener("pointercancel", () => keys.delete(key));
+  control.addEventListener("lostpointercapture", () => keys.delete(key));
+});
+
+reset();
+requestAnimationFrame(frame);

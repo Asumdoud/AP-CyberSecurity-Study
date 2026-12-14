@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d1b">
+  <title>Cyber Orbit | AP Cybersecurity practice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./"><span class="brand-icon">✳</span> CYBER<span>ORBIT</span></a>
+      <span class="tag">AP CYBERSECURITY <b> / </b> UNITS 01—03</span>
+    </header>
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow"><span class="pulse"></span> YOUR STUDY MISSION AWAITS</p>
+        <h1>Knowledge is<br><em>your best defense.</em></h1>
+        <p class="lede">Answer questions. Upgrade your ship. Survive the orbit.</p>
+      </div>
+      <div class="mission-note"><span>MISSION BRIEFING</span><p>Clear 10 waves. Hostile ships enter the field after wave 5. Study up before you suit up.</p></div>
+    </section>
+
+    <section class="game-shell" aria-label="Cyber Orbit game">
+      <div class="game-header">
+        <div><span class="status-dot"></span> <span id="status">MISSION CONTROL</span></div>
+        <div class="stats"><span>WAVE <strong id="wave">01 / 10</strong></span><span>HULL <strong id="health">100</strong></span><span>ACCURACY <strong id="accuracy">—</strong></span></div>
+      </div>
+      <div class="stage">
+        <canvas id="game" width="900" height="560" aria-label="Asteroid game field"></canvas>
+        <div id="overlay" class="overlay">
+          <div class="panel" id="panel" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="game-footer">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> MOVE</span>
+        <span><kbd>SHIFT</kbd> DASH</span>
+        <span>✦ AUTO-FIRE ENABLED</span>
+      </div>
+      <div class="touch-controls" aria-label="Touch controls">
+        <div class="dpad">
+          <button data-key="ArrowUp" aria-label="Move up">↑</button>
+          <button data-key="ArrowLeft" aria-label="Move left">←</button>
+          <button data-key="ArrowDown" aria-label="Move down">↓</button>
+          <button data-key="ArrowRight" aria-label="Move right">→</button>
+        </div>
+        <button data-key="Shift" class="dash-button">DASH</button>
+      </div>
+    </section>
+    <footer><span>BUILT FOR CURIOUS MINDS <b>✳</b></span><span>Independent practice · Not affiliated with College Board</span></footer>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
